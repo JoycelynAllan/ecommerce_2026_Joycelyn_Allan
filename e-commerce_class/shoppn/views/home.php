@@ -2,9 +2,16 @@
 
 require_once "controllers/ProductController.php";
 
+if (isset($_GET['clear_viewed'])) {
+    unset($_SESSION['recently_viewed']);
+    redirect('index.php');
+    exit;
+}
+
 include 'views/layout/header.php';
 
 $controller = new ProductController();
+$wishIds = (is_logged_in() && !is_admin()) ? $controller->getWishlistIds((int)$_SESSION['customer_id']) : [];
 $filtered   = false;
 
 if (isset($_GET['cat']) && filter_var($_GET['cat'], FILTER_VALIDATE_INT)) {
@@ -22,6 +29,19 @@ if (isset($_GET['cat']) && filter_var($_GET['cat'], FILTER_VALIDATE_INT)) {
 
 $slides = $filtered ? [] : array_slice($controller->getAllProducts(), 0, 6);
 
+$recent = [];
+
+if (!$filtered) {
+    foreach (array_slice($_SESSION['recently_viewed'] ?? [], 0, 6) as $viewedId) {
+        $item = $controller->getProductById((int)$viewedId);
+
+        if ($item) {
+            $recent[] = $item;
+        }
+    }
+}
+$ratings = $controller->getRatingSummaries(array_column($products, 'product_id'));
+
 ?>
 
 <div class="page-layout">
@@ -36,7 +56,7 @@ $slides = $filtered ? [] : array_slice($controller->getAllProducts(), 0, 6);
                             <div class="slide-text">
                                 <span class="slide-tag"><?= htmlspecialchars($s['cat_name']) ?> &middot; <?= htmlspecialchars($s['brand_name']) ?></span>
                                 <h2><?= htmlspecialchars($s['product_title']) ?></h2>
-                                <p class="slide-price">$<?= number_format($s['product_price'], 2) ?></p>
+                                <p class="slide-price">GH₵<?= number_format($s['product_price'], 2) ?></p>
                                 <div class="slide-actions">
                                     <a class="hero-btn" href="<?= $base ?>/views/single_product.php?pro_id=<?= (int)$s['product_id'] ?>">View Details</a>
                                     <?php if (!is_admin()): ?>
@@ -80,6 +100,20 @@ $slides = $filtered ? [] : array_slice($controller->getAllProducts(), 0, 6);
             <div class="product-grid">
                 <?php foreach ($products as $p): ?>
                     <article class="product-card">
+                        <?php if (!is_admin()): ?>
+                            <?php $wished = in_array((int)$p['product_id'], $wishIds, true); ?>
+                            <form class="wish-form wish-float" method="POST" action="<?= $base ?>/views/account/my_account.php">
+                                <input type="hidden" name="wish_action" value="toggle">
+                                <input type="hidden" name="product_id" value="<?= (int)$p['product_id'] ?>">
+                                <input type="hidden" name="token" value="<?= htmlspecialchars($_SESSION['wish_token']) ?>">
+                                <input type="hidden" name="back" value="<?= htmlspecialchars($_SERVER['REQUEST_URI']) ?>">
+                                <button type="submit" class="wish-btn<?= $wished ? ' active' : '' ?>" aria-pressed="<?= $wished ? 'true' : 'false' ?>" aria-label="<?= $wished ? 'Remove from wishlist' : 'Save to wishlist' ?>">
+                                    <svg viewBox="0 0 24 24" fill="<?= $wished ? 'currentColor' : 'none' ?>" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"></path>
+                                    </svg>
+                                </button>
+                            </form>
+                        <?php endif; ?>
                         <a class="card-media" href="<?= $base ?>/views/single_product.php?pro_id=<?= (int)$p['product_id'] ?>">
                             <?php if (!empty($p['product_image'])): ?>
                                 <img src="<?= $base ?>/images/products/<?= htmlspecialchars($p['product_image']) ?>" alt="<?= htmlspecialchars($p['product_title']) ?>" loading="lazy">
@@ -93,7 +127,14 @@ $slides = $filtered ? [] : array_slice($controller->getAllProducts(), 0, 6);
                                 <span class="card-tag"><?= htmlspecialchars($p['cat_name']) ?></span>
                             <?php endif; ?>
                             <h4><a class="card-title" href="<?= $base ?>/views/single_product.php?pro_id=<?= (int)$p['product_id'] ?>"><?= htmlspecialchars($p['product_title']) ?></a></h4>
-                            <p class="price">$<?= number_format($p['product_price'], 2) ?></p>
+                            <?php $rs = $ratings[(int)$p['product_id']] ?? null; ?>
+                            <?php if ($rs): ?>
+                                <div class="rating-line">
+                                    <span class="stars" style="--rating:<?= number_format($rs['avg'], 1, '.', '') ?>" role="img" aria-label="<?= number_format($rs['avg'], 1) ?> out of 5 stars"></span>
+                                    <span class="rating-count">(<?= (int)$rs['count'] ?>)</span>
+                                </div>
+                            <?php endif; ?>
+                            <p class="price">GH₵<?= number_format($p['product_price'], 2) ?></p>
                         </div>
 
                         <div class="card-actions">
@@ -107,6 +148,29 @@ $slides = $filtered ? [] : array_slice($controller->getAllProducts(), 0, 6);
                     </article>
                 <?php endforeach; ?>
             </div>
+        <?php endif; ?>
+
+        <?php if (!empty($recent)): ?>
+            <section class="recent" aria-label="Recently viewed">
+                <div class="section-head">
+                    <h3>Recently viewed</h3>
+                    <a class="recent-clear" href="<?= $base ?>/index.php?clear_viewed=1">Clear</a>
+                </div>
+
+                <div class="recent-row">
+                    <?php foreach ($recent as $r): ?>
+                        <a class="recent-item" href="<?= $base ?>/views/single_product.php?pro_id=<?= (int)$r['product_id'] ?>">
+                            <span class="recent-thumb">
+                                <?php if (!empty($r['product_image'])): ?>
+                                    <img src="<?= $base ?>/images/products/<?= htmlspecialchars($r['product_image']) ?>" alt="" loading="lazy">
+                                <?php endif; ?>
+                            </span>
+                            <span class="recent-title"><?= htmlspecialchars($r['product_title']) ?></span>
+                            <span class="recent-price">GH₵<?= number_format($r['product_price'], 2) ?></span>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            </section>
         <?php endif; ?>
     </main>
 </div>
