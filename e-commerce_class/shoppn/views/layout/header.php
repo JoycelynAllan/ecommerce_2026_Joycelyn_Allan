@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../controllers/CartController.php';
+require_once __DIR__ . '/../../controllers/ProductController.php';
 
 $base        = '/~joycelyn.allan/e-commerce_class/shoppn';
 $isAdminUser = is_admin();
@@ -13,6 +14,17 @@ if ($isCustomer) {
     $headerIp    = get_ip();
     $headerCount = $headerCart->getCartCount($headerIp);
     $headerTotal = $headerCart->getCartTotal($headerIp);
+}
+
+if (empty($_SESSION['wish_token'])) {
+    $_SESSION['wish_token'] = bin2hex(random_bytes(16));
+}
+
+$wishCount = 0;
+
+if ($isCustomer) {
+    $headerProducts = new ProductController();
+    $wishCount      = count($headerProducts->getWishlistIds((int)$_SESSION['customer_id']));
 }
 
 $unreadCount   = 0;
@@ -103,21 +115,31 @@ if (is_logged_in()) {
                     <button type="button" class="menu-trigger">Hi, <?= htmlspecialchars($firstName) ?></button>
                     <div class="menu-panel">
                         <a href="<?= $base ?>/views/account/my_account.php"><?= $isAdminUser ? 'Dashboard' : 'My Account' ?></a>
+                        <a href="<?= $base ?>/views/account/edit_account.php">Edit Profile</a>
+                        <a href="<?= $base ?>/views/account/change_pass.php">Change Password</a>
                         <a href="<?= $base ?>/logout.php">Logout</a>
                     </div>
                 </div>
             <?php endif; ?>
 
             <?php if ($isCustomer): ?>
+                <a class="cart-link wish-link" href="<?= $base ?>/views/account/my_account.php?tab=wishlist"
+                   title="My wishlist" aria-label="My wishlist, <?= (int)$wishCount ?> saved">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"></path>
+                    </svg>
+                    <span class="cart-badge"><?= (int)$wishCount ?></span>
+                </a>
+
                 <a class="cart-link" href="<?= $base ?>/views/cart.php"
-                   title="Shopping Cart - Total Items: <?= (int)$headerCount ?> | Total Price: $<?= number_format($headerTotal, 2) ?>">
+                   title="Shopping Cart - Total Items: <?= (int)$headerCount ?> | Total Price: GH₵<?= number_format($headerTotal, 2) ?>">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="9" cy="20" r="1.5"></circle>
                         <circle cx="18" cy="20" r="1.5"></circle>
                         <path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21.5 8H6"></path>
                     </svg>
                     <span class="cart-badge"><?= (int)$headerCount ?></span>
-                    <span class="cart-total">$<?= number_format($headerTotal, 2) ?></span>
+                    <span class="cart-total">GH₵<?= number_format($headerTotal, 2) ?></span>
                 </a>
             <?php endif; ?>
 
